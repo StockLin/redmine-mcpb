@@ -34,7 +34,8 @@ Prueba: abre un chat nuevo y pide *"Lista mis tickets abiertos de Redmine"*.
 - **Solo tus permisos.** Usa tu propia clave de API: no puede hacer nada que tú no puedas hacer en Redmine.
 - **Pregunta antes de los cambios delicados.** Borrar, mover un ticket a otro proyecto, cambiar su tipo, cambiar la configuración del proyecto o cambiar 5 tickets o más a la vez esperan tu aprobación.
 - **Tu clave solo va a tu Redmine.** Las peticiones solo van a la URL configurada. Claude Desktop guarda la clave cifrada y Claude nunca la ve.
-- **Adjuntos** solo desde o hacia las carpetas que elijas en la configuración de la extensión.
+- **Adjuntos** solo desde o hacia las carpetas que elijas en la configuración de la extensión. No sigue enlaces que salgan de ellas, no toca archivos ni carpetas ocultos y nunca sobrescribe un archivo. Elige una carpeta solo para esto (por ejemplo `Descargas/Redmine`), no tu carpeta personal entera.
+- **Solo https.** No acepta una URL de Redmine con http (salvo `localhost`), para que la clave nunca viaje sin cifrar.
 
 ## Uso con Claude Code y otros clientes MCP
 

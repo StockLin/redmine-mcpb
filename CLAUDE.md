@@ -43,7 +43,9 @@ Deletions, moving an issue to another project, changing its tracker, project-lev
 - `needsConfirm()` must judge the **final URL** built by `apiUrl()`: use `routeOf()` for the normalized, decoded path without `.json` / `.xml`, and also check **query-parameter keys** (e.g. `issue[project_id]`, `project[...]`) and the **body**. Never match on the raw `path` string, or `./`, `../`, `%2e`, `.xml` and query params can bypass it.
 - `apiUrl()` must keep the **same-origin check**: the final URL's origin must equal the configured Redmine URL and its path must stay under the configured base path; paths containing a backslash are rejected. Every request that sends the API key must go through `apiUrl()`; never build URLs with `new URL()` or `fetch` elsewhere.
 - Principle: only requests to another host are refused outright. Other high-impact operations ask for confirmation instead of being blocked, so normal use keeps working (e.g. don't ban `:` in paths or query params on non-GET requests).
-- Everything returned to Claude must pass through `rawRequest()`, which strips `api_key`.
+- Everything returned to Claude must pass through `rawRequest()`, which strips `api_key` from JSON, `<api_key>` from XML and the configured key from any text.
+- `REDMINE_URL` must be https; plain http is only accepted for localhost, so the key never travels in clear text.
+- Attachments (`allowedPath()` in `src/tools/attachments.ts`): paths are checked against the allowed folders after resolving symlinks (`realpath`), hidden files and folders are refused, and downloads never overwrite (`flag: "wx"`). Keep all three.
 - When touching any of the above, the `seguridad:` tests in `scripts/test.mjs` must keep passing, and new bypass tricks get new tests.
 
 ## Testing

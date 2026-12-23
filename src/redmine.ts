@@ -57,8 +57,18 @@ export function routeOf(url: URL): string {
   return rel.replace(/\.(json|xml)$/i, "");
 }
 
-// The API key must never reach the model, even if an endpoint returns it.
+// The API key must never reach the model, even if an endpoint returns it:
+// drop api_key fields from JSON, api_key elements from XML, and the configured key anywhere in text.
+const HIDDEN = "[clave oculta]";
+function redactText(text: string): string {
+  return text
+    .split(REDMINE_API_KEY)
+    .join(HIDDEN)
+    .replace(/<api_key\b[^>]*>[\s\S]*?<\/api_key>/gi, "")
+    .replace(/<api_key\b[^>]*\/>/gi, "");
+}
 function redact(value: unknown): unknown {
+  if (typeof value === "string") return redactText(value);
   if (Array.isArray(value)) return value.map(redact);
   if (value && typeof value === "object") {
     return Object.fromEntries(Object.entries(value).filter(([k]) => k !== "api_key").map(([k, v]) => [k, redact(v)]));
@@ -115,7 +125,7 @@ export async function rawRequest(apiPath: string, opts: RequestOptions = {}): Pr
       try {
         parsed = redact(JSON.parse(text));
       } catch {
-        parsed = text;
+        parsed = redactText(text);
       }
     }
   }

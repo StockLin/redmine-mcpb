@@ -24,6 +24,12 @@ function normalizeUrl(raw: string): string {
     console.error(`[redmine] REDMINE_URL must use http or https: ${raw}`);
     process.exit(1);
   }
+  // Plain http would send the API key in clear text; only allow it for a Redmine on this machine.
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if (url.protocol === "http:" && !local) {
+    console.error(`[redmine] REDMINE_URL must use https (http is only allowed for localhost): ${raw}`);
+    process.exit(1);
+  }
   url.search = "";
   url.hash = "";
   return url.toString().replace(/\/+$/, "") + "/";

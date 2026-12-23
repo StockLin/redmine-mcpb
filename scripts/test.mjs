@@ -2,7 +2,11 @@
 // Covers writes, deletes and both confirmation paths without touching real data.
 //   npm test
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
@@ -87,7 +91,7 @@ const fake = createServer(async (req, res) => {
   const p = url.pathname.replace(/^\//, "");
   let body = "";
   for await (const chunk of req) body += chunk;
-  const data = body ? JSON.parse(body) : {};
+  const data = body && req.headers["content-type"] === "application/json" ? JSON.parse(body) : {};
   db.requests.push(`${req.method} ${p}`);
   assert.equal(req.headers["x-redmine-api-key"], "test-key");
 
@@ -147,6 +151,15 @@ const fake = createServer(async (req, res) => {
     assert.equal(url.searchParams.get("filename"), "report.pdf");
     return send(res, 201, { upload: { token: "tok-1" } });
   }
+  if (p === "users/current.xml") {
+    res.writeHead(200, { "Content-Type": "application/xml" });
+    return res.end("<user><login>ming</login><api_key>secret</api_key><api_key/><note>test-key</note></user>");
+  }
+  if (p === "attachments/1.json") return send(res, 200, { attachment: { id: 1, filename: "informe.pdf", filesize: 4, author: { id: 7, name: "Ana López" }, created_on: "2026-10-01T00:00:00Z" } });
+  if (p === "attachments/download/1/informe.pdf") {
+    res.writeHead(200, { "Content-Type": "application/octet-stream" });
+    return res.end("%PDF");
+  }
   if (p === "my/account.json") return send(res, 200, { user: { id: 7, login: "ming", api_key: "secret", nested: [{ api_key: "secret" }] } });
   send(res, 404, { errors: [`fake: no route ${req.method} ${p}`] });
 });
@@ -165,7 +178,7 @@ const EVIL = `127.0.0.1:${evil.address().port}`;
 
 // --- MCP clients -----------------------------------------------------------
 
-async function connect({ elicitAnswer } = {}) {
+async function connect({ elicitAnswer, dirs = [] } = {}) {
   const client = new Client(
     { name: "test", version: "0" },
     { capabilities: elicitAnswer ? { elicitation: { form: {} } } : {} },
@@ -180,7 +193,7 @@ async function connect({ elicitAnswer } = {}) {
   await client.connect(
     new StdioClientTransport({
       command: "node",
-      args: ["server/index.mjs"],
+      args: ["server/index.mjs", ...dirs],
       env: { ...process.env, REDMINE_URL, REDMINE_API_KEY: "test-key" },
       stderr: "ignore",
     }),
@@ -204,7 +217,18 @@ async function test(name, fn) {
   }
 }
 
+// Attachment folder: a normal file, a hidden file, a symlink to a file outside and a symlink to a folder outside.
+const outside = mkdtempSync(path.join(tmpdir(), "redmine-fuera-"));
+writeFileSync(path.join(outside, "secreto.txt"), "no");
+const allowed = mkdtempSync(path.join(tmpdir(), "redmine-adjuntos-"));
+writeFileSync(path.join(allowed, "report.pdf"), "%PDF");
+writeFileSync(path.join(allowed, ".env"), "TOKEN=x");
+writeFileSync(path.join(allowed, "existe.pdf"), "original");
+symlinkSync(path.join(outside, "secreto.txt"), path.join(allowed, "enlace.txt"));
+symlinkSync(outside, path.join(allowed, "carpeta-enlace"));
+
 const plain = await connect();
+const files = await connect({ dirs: [allowed] });
 const yes = await connect({ elicitAnswer: "accept" });
 const no = await connect({ elicitAnswer: "decline" });
 
@@ -379,7 +403,44 @@ await test("idioma: respuestas y errores sin caracteres chinos", async () => {
   for (const out of outs) assert.doesNotMatch(out, CJK, out.slice(0, 200));
 });
 
-for (const c of [plain, yes, no]) await c.client.close();
+// --- Attachments and settings -------------------------------------------------
+
+await test("adjuntos: sube un archivo de la carpeta permitida", async () => {
+  assert.match(await files.call("upload_attachment", { issue_id: 100, file_path: path.join(allowed, "report.pdf") }), /Adjuntado report\.pdf a #100/);
+});
+
+await test("adjuntos: no sigue enlaces que salen de la carpeta permitida", async () => {
+  assert.match(await files.call("upload_attachment", { issue_id: 100, file_path: path.join(allowed, "enlace.txt") }), /a través de un enlace/);
+  assert.match(await files.call("download_attachment", { attachment_id: 1, save_path: path.join(allowed, "carpeta-enlace", "x.pdf") }), /a través de un enlace/);
+  assert.equal(readFileSync(path.join(outside, "secreto.txt"), "utf8"), "no");
+});
+
+await test("adjuntos: rechaza archivos y carpetas ocultos", async () => {
+  assert.match(await files.call("upload_attachment", { issue_id: 100, file_path: path.join(allowed, ".env") }), /ocultos/);
+  assert.match(await files.call("download_attachment", { attachment_id: 1, save_path: path.join(allowed, ".config", "x.pdf") }), /ocultos/);
+});
+
+await test("adjuntos: no sobrescribe archivos y descarga uno nuevo", async () => {
+  assert.match(await files.call("download_attachment", { attachment_id: 1, save_path: path.join(allowed, "existe.pdf") }), /no se sobrescriben/);
+  assert.equal(readFileSync(path.join(allowed, "existe.pdf"), "utf8"), "original");
+  assert.match(await files.call("download_attachment", { attachment_id: 1, save_path: path.join(allowed, "nueva", "informe.pdf") }), /Descargado informe\.pdf/);
+  assert.equal(readFileSync(path.join(allowed, "nueva", "informe.pdf"), "utf8"), "%PDF");
+});
+
+await test("seguridad: la clave no llega al modelo en respuestas XML ni en texto", async () => {
+  const out = await req({ path: "/users/current.xml" });
+  assert.doesNotMatch(out, /secret|test-key|api_key/);
+  assert.match(out, /ming/);
+});
+
+await test("configuración: no acepta http salvo para localhost", async () => {
+  const run = (url) => spawnSync("node", ["server/index.mjs"], { env: { ...process.env, REDMINE_URL: url, REDMINE_API_KEY: "k" }, input: "", timeout: 5000, encoding: "utf8" });
+  const r = run("http://redmine.example.com");
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /must use https/);
+});
+
+for (const c of [plain, yes, no, files]) await c.client.close();
 fake.close();
 evil.close();
 console.log(`\n${passed} passed${process.exitCode ? ", some failed" : ""}`);
