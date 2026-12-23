@@ -1,6 +1,12 @@
 # redmine-mcpb
 
-A Redmine MCP server packaged as a Claude Desktop extension (`.mcpb`) so non-developers can install it. Users only have Claude Desktop; they won't install Node or Python. Public repo: <https://github.com/StockLin/redmine-mcpb>.
+A Redmine MCP server packaged as a Claude Desktop extension (`.mcpb`) so non-developers can install it. Users only have Claude Desktop; they won't install Node or Python.
+
+This is PylonData's fork of <https://github.com/StockLin/redmine-mcpb>, used with Desk (our Redmine). Repo: <https://github.com/pylondata/redmine-mcpb>. Upstream changes are merged by hand from the `upstream` remote.
+
+## Language
+
+Everything the server says (tool titles and descriptions, parameter descriptions, server instructions, results, errors, confirmation prompts) and the manifest must be in **Spanish**. English is acceptable for code comments and identifiers. No Chinese characters or full-width punctuation (such as the full-width bar, brackets, colon or enumeration comma) anywhere: `scripts/check-lang.mjs` (part of `npm test`) and the `idioma:` tests in `scripts/test.mjs` enforce it. When merging from upstream, translate any new text before committing.
 
 ## Layout
 
@@ -14,7 +20,7 @@ A Redmine MCP server packaged as a Claude Desktop extension (`.mcpb`) so non-dev
 
 ## Releasing
 
-When the user says "release" / "發版" / "出新版":
+When the user says "release" / "publica" / "saca versión":
 
 1. Make sure everything to ship is committed.
 2. Pick the version (current one is in `manifest.json`):
@@ -23,8 +29,8 @@ When the user says "release" / "發版" / "出新版":
    - tool renamed or removed, setting renamed (users must reconfigure) → major: `1.x.x → 2.0.0`
 3. Run `npm run release <version> -- --dry-run`, then `npm run release <version>`.
 4. The script bumps, tests, packs, commits, tags and pushes; GitHub Actions publishes the Release.
-5. Confirm with `gh run watch -R StockLin/redmine-mcpb` and `gh release view v<version> -R StockLin/redmine-mcpb` that `redmine.mcpb` is attached.
-6. Give the user the download link: `https://github.com/StockLin/redmine-mcpb/releases/latest/download/redmine.mcpb`
+5. Confirm with `gh run watch -R pylondata/redmine-mcpb` and `gh release view v<version> -R pylondata/redmine-mcpb` that `redmine.mcpb` is attached.
+6. Give the user the download link: `https://github.com/pylondata/redmine-mcpb/releases/latest/download/redmine.mcpb`.
 
 Never bump versions or create tags by hand; always use `npm run release`. Only changes to `src/` or `manifest.json` need a release; README / CLAUDE.md changes don't.
 
@@ -38,7 +44,7 @@ Deletions, moving an issue to another project, changing its tracker, project-lev
 - `apiUrl()` must keep the **same-origin check**: the final URL's origin must equal the configured Redmine URL and its path must stay under the configured base path; paths containing a backslash are rejected. Every request that sends the API key must go through `apiUrl()`; never build URLs with `new URL()` or `fetch` elsewhere.
 - Principle: only requests to another host are refused outright. Other high-impact operations ask for confirmation instead of being blocked, so normal use keeps working (e.g. don't ban `:` in paths or query params on non-GET requests).
 - Everything returned to Claude must pass through `rawRequest()`, which strips `api_key`.
-- When touching any of the above, the `安全：` tests in `scripts/test.mjs` must keep passing, and new bypass tricks get new tests.
+- When touching any of the above, the `seguridad:` tests in `scripts/test.mjs` must keep passing, and new bypass tricks get new tests.
 
 ## Testing
 
@@ -51,7 +57,6 @@ Deletions, moving an issue to another project, changing its tracker, project-lev
 
 - Don't commit `redmine.mcpb` or `server/` (both in `.gitignore`).
 - No API keys in code or docs.
-- This is a public repo: no company- or person-specific Redmine URLs, internal links or account details.
-- Docs: `README.md` (English, default) and `README.zh-TW.md` (Traditional Chinese) must stay in sync.
-- Push over the SSH alias `git@github.com-personal:StockLin/redmine-mcpb.git` (personal account in `~/.ssh/config`). The default `gh` login is a different account, so pass `-R StockLin/redmine-mcpb`.
-- Commit messages: `<type>: <description in Traditional Chinese>`, with type one of feat / fix / refactor / docs / chore.
+- No Redmine URLs, internal links or account details in code or docs: GitHub forks of public repos are public.
+- Docs: `README.md` (Spanish) is the only README.
+- Commit messages: `<type>: <description in Spanish>`, with type one of feat / fix / refactor / docs / chore.

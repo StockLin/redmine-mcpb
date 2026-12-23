@@ -7,21 +7,21 @@ import * as lookup from "../lookup.js";
 import { get, post, put, RedmineError, webUrl } from "../redmine.js";
 import { date, handle, isNone, ref, today } from "./util.js";
 
-const clearableDate = z.union([date, z.literal("")]).describe("YYYY-MM-DD，空字串代表清除");
+const clearableDate = z.union([date, z.literal("")]).describe("AAAA-MM-DD; cadena vacía para borrarla");
 
 const customFields = z
-  .array(z.object({ field: ref.describe("自訂欄位名稱或 id"), value: z.union([z.string(), z.array(z.string())]) }))
-  .describe("自訂欄位值；名稱可用 get_project_options 查");
+  .array(z.object({ field: ref.describe("Nombre o id del campo personalizado"), value: z.union([z.string(), z.array(z.string())]) }))
+  .describe("Valores de campos personalizados; los nombres se consultan con get_project_options");
 
 const editable = {
   subject: z.string().min(1).optional(),
   description: z.string().optional(),
-  status: ref.optional().describe("狀態名稱或 id"),
-  priority: ref.optional().describe("優先權名稱或 id"),
-  assignee: ref.optional().describe("me、成員名字或 id；none 代表取消指派"),
-  category: ref.optional().describe("分類名稱或 id；none 代表清除"),
-  version: ref.optional().describe("版本名稱或 id；none 代表清除"),
-  parent_issue_id: z.number().int().nullable().optional().describe("上層 issue 編號；null 代表移除上層"),
+  status: ref.optional().describe("Nombre o id del estado"),
+  priority: ref.optional().describe("Nombre o id de la prioridad"),
+  assignee: ref.optional().describe("me, nombre de un miembro o id; none para dejarlo sin asignar"),
+  category: ref.optional().describe("Nombre o id de la categoría; none para quitarla"),
+  version: ref.optional().describe("Nombre o id de la versión; none para quitarla"),
+  parent_issue_id: z.number().int().nullable().optional().describe("Número del ticket padre; null para quitarlo"),
   start_date: clearableDate.optional(),
   due_date: clearableDate.optional(),
   estimated_hours: z.number().min(0).nullable().optional(),
@@ -56,27 +56,27 @@ async function buildPayload(a: Editable & { tracker?: string | number }, project
 }
 
 const FIELDS: [string, (i: Issue) => unknown][] = [
-  ["專案", (i) => i.project.name],
-  ["追蹤標籤", (i) => i.tracker.name],
-  ["標題", (i) => i.subject],
-  ["狀態", (i) => i.status.name],
-  ["優先權", (i) => i.priority.name],
-  ["指派", (i) => i.assigned_to?.name ?? "未指派"],
-  ["分類", (i) => i.category?.name ?? "（無）"],
-  ["版本", (i) => i.fixed_version?.name ?? "（無）"],
-  ["上層", (i) => (i.parent ? `#${i.parent.id}` : "（無）")],
-  ["開始", (i) => i.start_date ?? "（無）"],
-  ["到期", (i) => i.due_date ?? "（無）"],
-  ["完成度", (i) => `${i.done_ratio ?? 0}%`],
-  ["預估", (i) => (i.estimated_hours ? `${i.estimated_hours}h` : "（無）")],
+  ["Proyecto", (i) => i.project.name],
+  ["Tipo", (i) => i.tracker.name],
+  ["Asunto", (i) => i.subject],
+  ["Estado", (i) => i.status.name],
+  ["Prioridad", (i) => i.priority.name],
+  ["Asignado a", (i) => i.assigned_to?.name ?? "Sin asignar"],
+  ["Categoría", (i) => i.category?.name ?? "(ninguna)"],
+  ["Versión", (i) => i.fixed_version?.name ?? "(ninguna)"],
+  ["Padre", (i) => (i.parent ? `#${i.parent.id}` : "(ninguno)")],
+  ["Inicio", (i) => i.start_date ?? "(ninguna)"],
+  ["Vence", (i) => i.due_date ?? "(ninguna)"],
+  ["Realizado", (i) => `${i.done_ratio ?? 0}%`],
+  ["Estimado", (i) => (i.estimated_hours ? `${i.estimated_hours}h` : "(ninguno)")],
 ];
 
 function diff(before: Issue, after: Issue): string[] {
-  const out = FIELDS.filter(([, f]) => f(before) !== f(after)).map(([label, f]) => `${label}：${f(before)} → ${f(after)}`);
-  if ((before.description ?? "") !== (after.description ?? "")) out.push("描述：已更新");
+  const out = FIELDS.filter(([, f]) => f(before) !== f(after)).map(([label, f]) => `${label}: ${f(before)} → ${f(after)}`);
+  if ((before.description ?? "") !== (after.description ?? "")) out.push("Descripción: actualizada");
   const old = new Map((before.custom_fields ?? []).map((c) => [c.id, JSON.stringify(c.value)]));
   for (const c of after.custom_fields ?? []) {
-    if (old.get(c.id) !== JSON.stringify(c.value)) out.push(`${c.name}：${[c.value].flat().join(", ") || "（空）"}`);
+    if (old.get(c.id) !== JSON.stringify(c.value)) out.push(`${c.name}: ${[c.value].flat().join(", ") || "(vacío)"}`);
   }
   return out;
 }
@@ -84,9 +84,9 @@ function diff(before: Issue, after: Issue): string[] {
 // Redmine silently ignores some changes (e.g. a status the workflow does not allow).
 function ignored(payload: Record<string, unknown>, after: Issue): string[] {
   const out: string[] = [];
-  if (payload.status_id !== undefined && after.status.id !== payload.status_id) out.push("狀態（工作流程可能不允許你的角色改成這個狀態）");
-  if (payload.tracker_id !== undefined && after.tracker.id !== payload.tracker_id) out.push("追蹤標籤");
-  if (typeof payload.assigned_to_id === "number" && after.assigned_to?.id !== payload.assigned_to_id) out.push("指派");
+  if (payload.status_id !== undefined && after.status.id !== payload.status_id) out.push("Estado (puede que el flujo de trabajo no permita a tu rol pasar a ese estado)");
+  if (payload.tracker_id !== undefined && after.tracker.id !== payload.tracker_id) out.push("Tipo");
+  if (typeof payload.assigned_to_id === "number" && after.assigned_to?.id !== payload.assigned_to_id) out.push("Asignado a");
   return out;
 }
 
@@ -96,14 +96,14 @@ export function registerWriteTools(server: McpServer) {
   server.registerTool(
     "create_issue",
     {
-      title: "建立 issue",
-      description: "在專案中建立 issue。名稱類欄位都可以用名稱或 id；不確定可選值時先用 get_project_options 查。",
+      title: "Crear un ticket",
+      description: "Crea un ticket en un proyecto. Los campos con opciones admiten nombre o id; si no sabes qué valores hay, consulta antes get_project_options.",
       inputSchema: {
-        project: ref.describe("專案名稱、識別碼或 id"),
-        tracker: ref.optional().describe("追蹤標籤名稱或 id，未填用專案預設"),
+        project: ref.describe("Nombre, identificador o id del proyecto"),
+        tracker: ref.optional().describe("Nombre o id del tipo; si se omite, el tipo por defecto del proyecto"),
         ...editable,
         subject: z.string().min(1),
-        watchers: z.array(ref).optional().describe("追蹤者：成員名字或 id"),
+        watchers: z.array(ref).optional().describe("Seguidores: nombres de miembros o ids"),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
@@ -113,24 +113,24 @@ export function registerWriteTools(server: McpServer) {
       issue.project_id = project.id;
       if (a.watchers?.length) issue.watcher_user_ids = await Promise.all(a.watchers.map((w) => lookup.resolveUser(w, project.id)));
       const res = await post<{ issue: Issue }>("issues.json", { issue });
-      return fenced(`✓ 已建立 ${issueLine(res.issue)}\n${webUrl(`issues/${res.issue.id}`)}`);
+      return fenced(`✓ Creado ${issueLine(res.issue)}\n${webUrl(`issues/${res.issue.id}`)}`);
     }),
   );
 
   server.registerTool(
     "update_issue",
     {
-      title: "修改 issue",
+      title: "Cambiar un ticket",
       description:
-        "修改單一 issue 的欄位，或加備註（notes）。只填要改的欄位。回傳每個欄位的「改前 → 改後」。" +
-        "改專案（搬移）或追蹤標籤需要使用者確認。一次要改多張 issue 請改用 bulk_update_issues。",
+        "Cambia campos de un ticket o añade una nota (notes). Pasa solo los campos que cambian. Devuelve cada campo como \"antes → después\". " +
+        "Mover el ticket a otro proyecto o cambiar su tipo necesita la confirmación del usuario. Para cambiar varios tickets a la vez usa bulk_update_issues.",
       inputSchema: {
         issue_id: z.number().int(),
         ...editable,
-        notes: z.string().optional().describe("要新增的備註"),
-        private_notes: z.boolean().optional().describe("備註設為私人"),
-        project: ref.optional().describe("搬移到其他專案（需確認）"),
-        tracker: ref.optional().describe("變更追蹤標籤（需確認）"),
+        notes: z.string().optional().describe("Nota que se añade"),
+        private_notes: z.boolean().optional().describe("Marcar la nota como privada"),
+        project: ref.optional().describe("Mover a otro proyecto (necesita confirmación)"),
+        tracker: ref.optional().describe("Cambiar el tipo (necesita confirmación)"),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
@@ -142,19 +142,19 @@ export function registerWriteTools(server: McpServer) {
       if (target && target.id !== before.project.id) issue.project_id = target.id;
       if (a.notes) issue.notes = a.notes;
       if (a.private_notes !== undefined) issue.private_notes = a.private_notes;
-      if (!Object.keys(issue).length) return "沒有指定要修改的欄位";
+      if (!Object.keys(issue).length) return "No se ha indicado ningún campo que cambiar";
 
       const run = async () => {
         await put(`issues/${a.issue_id}.json`, { issue });
         const after = await fetchIssue(a.issue_id);
         const changes = diff(before, after);
-        if (a.notes) changes.push("已新增備註");
+        if (a.notes) changes.push("Nota añadida");
         const skipped = ignored(issue, after);
         return fenced(
           [
-            `✓ 已更新 #${a.issue_id} ${after.subject}`,
-            ...(changes.length ? changes.map((c) => `- ${c}`) : ["- （沒有欄位實際改變）"]),
-            ...(skipped.length ? [`⚠ 以下欄位沒有生效：${skipped.join("、")}`] : []),
+            `✓ Actualizado #${a.issue_id} ${after.subject}`,
+            ...(changes.length ? changes.map((c) => `- ${c}`) : ["- (ningún campo ha cambiado)"]),
+            ...(skipped.length ? [`⚠ Estos cambios no se han aplicado: ${skipped.join(", ")}`] : []),
           ].join("\n"),
         );
       };
@@ -162,18 +162,18 @@ export function registerWriteTools(server: McpServer) {
       const moving = issue.project_id !== undefined;
       const retracking = issue.tracker_id !== undefined && issue.tracker_id !== before.tracker.id;
       if (!moving && !retracking) return run();
-      const what = [moving && `搬到專案「${target!.name}」`, retracking && "變更追蹤標籤"].filter(Boolean).join("並");
-      return guarded(server, { title: `#${a.issue_id} ${what}`, preview: `issue：${issueLine(before)}` }, run);
+      const what = [moving && `mover al proyecto "${target!.name}"`, retracking && "cambiar el tipo"].filter(Boolean).join(" y ");
+      return guarded(server, { title: `#${a.issue_id}: ${what}`, preview: `Ticket: ${issueLine(before)}` }, run);
     }),
   );
 
   server.registerTool(
     "bulk_update_issues",
     {
-      title: "批次修改 issue",
+      title: "Cambiar varios tickets",
       description:
-        `一次修改多張 issue 的相同欄位（狀態、指派、優先權、版本、到期日、完成度、備註）。` +
-        `要改兩張以上 issue 時一律用這個工具，不要逐張呼叫 update_issue。${BULK_CONFIRM_THRESHOLD} 張以上需要使用者確認。`,
+        `Cambia los mismos campos en varios tickets a la vez (estado, asignado, prioridad, versión, vencimiento, % realizado, nota). ` +
+        `Úsala siempre para dos o más tickets en lugar de llamar a update_issue uno a uno. Con ${BULK_CONFIRM_THRESHOLD} tickets o más necesita la confirmación del usuario.`,
       inputSchema: {
         issue_ids: z.array(z.number().int()).min(1).max(200),
         status: editable.status,
@@ -182,14 +182,14 @@ export function registerWriteTools(server: McpServer) {
         version: editable.version,
         due_date: editable.due_date,
         done_ratio: editable.done_ratio,
-        notes: z.string().optional().describe("每張都加上的備註"),
+        notes: z.string().optional().describe("Nota que se añade a cada ticket"),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
     handle(async (a) => {
       const ids = [...new Set(a.issue_ids)];
       const { issue_ids: _, notes, ...fields } = a;
-      if (!notes && Object.values(fields).every((v) => v === undefined)) return "沒有指定要修改的欄位";
+      if (!notes && Object.values(fields).every((v) => v === undefined)) return "No se ha indicado ningún campo que cambiar";
 
       const issues = await Promise.all(ids.map(fetchIssue));
       // Names resolve per project (members and versions differ between projects).
@@ -201,13 +201,13 @@ export function registerWriteTools(server: McpServer) {
       }
 
       const summary = [
-        fields.status !== undefined && `狀態 → ${fields.status}`,
-        fields.priority !== undefined && `優先權 → ${fields.priority}`,
-        fields.assignee !== undefined && `指派 → ${fields.assignee}`,
-        fields.version !== undefined && `版本 → ${fields.version}`,
-        fields.due_date !== undefined && `到期 → ${fields.due_date || "（清除）"}`,
-        fields.done_ratio !== undefined && `完成度 → ${fields.done_ratio}%`,
-        notes && `加備註：${notes}`,
+        fields.status !== undefined && `Estado → ${fields.status}`,
+        fields.priority !== undefined && `Prioridad → ${fields.priority}`,
+        fields.assignee !== undefined && `Asignado a → ${fields.assignee}`,
+        fields.version !== undefined && `Versión → ${fields.version}`,
+        fields.due_date !== undefined && `Vence → ${fields.due_date || "(se borra)"}`,
+        fields.done_ratio !== undefined && `Realizado → ${fields.done_ratio}%`,
+        notes && `Nota: ${notes}`,
       ].filter(Boolean);
 
       const run = async () => {
@@ -218,13 +218,13 @@ export function registerWriteTools(server: McpServer) {
             await put(`issues/${i.id}.json`, { issue: payloads.get(i.id) });
             ok.push(`#${i.id}`);
           } catch (e) {
-            failed.push(`#${i.id}：${e instanceof RedmineError ? e.message : e}`);
+            failed.push(`#${i.id}: ${e instanceof RedmineError ? e.message : e}`);
           }
         }
         return [
-          `✓ 成功 ${ok.length} 張：${ok.join("、") || "（無）"}`,
-          ...(failed.length ? [`✗ 失敗 ${failed.length} 張：`, ...failed.map((f) => `- ${f}`)] : []),
-          "（各張實際變化可用 get_issue 查看）",
+          `✓ Cambiados ${ok.length} tickets: ${ok.join(", ") || "(ninguno)"}`,
+          ...(failed.length ? [`✗ Han fallado ${failed.length}:`, ...failed.map((f) => `- ${f}`)] : []),
+          "(el detalle de cada ticket se puede ver con get_issue)",
         ].join("\n");
       };
 
@@ -232,8 +232,8 @@ export function registerWriteTools(server: McpServer) {
       return guarded(
         server,
         {
-          title: `批次修改 ${issues.length} 張 issue`,
-          preview: fenced(`變更：${summary.join("；")}\n${issues.map(issueLine).join("\n")}`),
+          title: `Cambiar ${issues.length} tickets a la vez`,
+          preview: fenced(`Cambios: ${summary.join("; ")}\n${issues.map(issueLine).join("\n")}`),
         },
         run,
       );
@@ -243,20 +243,20 @@ export function registerWriteTools(server: McpServer) {
   server.registerTool(
     "log_time",
     {
-      title: "記錄工時",
-      description: "記錄工時到 issue（或專案）。日期預設今天；活動未填時用 Redmine 預設活動。",
+      title: "Imputar tiempo",
+      description: "Imputa horas a un ticket (o a un proyecto). La fecha por defecto es hoy; si no se indica actividad, se usa la actividad por defecto de Redmine.",
       inputSchema: {
         issue_id: z.number().int().optional(),
-        project: ref.optional().describe("沒有 issue 時記到專案"),
+        project: ref.optional().describe("Proyecto, si no se imputa a un ticket"),
         hours: z.number().positive().max(24),
-        spent_on: date.optional().describe("預設今天"),
-        activity: ref.optional().describe("工時活動名稱或 id，例如「開發」"),
+        spent_on: date.optional().describe("Por defecto, hoy"),
+        activity: ref.optional().describe("Nombre o id de la actividad, por ejemplo \"Development\""),
         comments: z.string().max(1024).optional(),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
     handle(async (a) => {
-      if (!a.issue_id && a.project === undefined) return "✗ 需要提供 issue_id 或 project";
+      if (!a.issue_id && a.project === undefined) return "✗ Hace falta issue_id o project";
       const projectId = a.issue_id ? (await fetchIssue(a.issue_id)).project.id : (await lookup.resolveProject(a.project!)).id;
       const entry: Record<string, unknown> = {
         hours: a.hours,
@@ -267,12 +267,12 @@ export function registerWriteTools(server: McpServer) {
       if (a.activity !== undefined) entry.activity_id = await lookup.resolveActivity(a.activity, projectId);
       try {
         const res = await post<{ time_entry: { id: number; activity: { name: string } } }>("time_entries.json", { time_entry: entry });
-        const where = a.issue_id ? `#${a.issue_id}` : "專案";
-        return `✓ 已記 ${a.hours}h 到 ${where}（${entry.spent_on}，${res.time_entry.activity.name}，工時 id ${res.time_entry.id}）`;
+        const where = a.issue_id ? `#${a.issue_id}` : "el proyecto";
+        return `✓ Imputadas ${a.hours}h a ${where} (${entry.spent_on}, ${res.time_entry.activity.name}, id de imputación ${res.time_entry.id})`;
       } catch (e) {
         if (e instanceof RedmineError && e.status === 422 && a.activity === undefined) {
-          const options = (await lookup.activities(projectId)).map((x) => x.name).join("、");
-          throw new RedmineError(422, `${e.message}。可能需要指定活動，可選：${options}`);
+          const options = (await lookup.activities(projectId)).map((x) => x.name).join(", ");
+          throw new RedmineError(422, `${e.message}. Puede que haga falta indicar la actividad. Opciones: ${options}`);
         }
         throw e;
       }

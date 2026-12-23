@@ -1,12 +1,12 @@
 {
   "name": "redmine-mcpb",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "Redmine MCP server packaged as a Claude Desktop extension (.mcpb)",
+  "description": "Servidor MCP de Redmine empaquetado como extensión de Claude Desktop (.mcpb)",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/StockLin/redmine-mcpb.git"
+    "url": "git+https://github.com/pylondata/redmine-mcpb.git"
   },
   "type": "module",
   "scripts": {
@@ -15,7 +15,8 @@
     "pack": "npm run build && mcpb validate manifest.json && mcpb pack . redmine.mcpb",
     "inspect": "npm run build && npx @modelcontextprotocol/inspector node server/index.mjs",
     "release": "node scripts/release.mjs",
-    "test": "npm run build && node scripts/test.mjs"
+    "test": "node scripts/check-lang.mjs && npm run build && node scripts/test.mjs",
+    "check-lang": "node scripts/check-lang.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.1",

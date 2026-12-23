@@ -29,10 +29,10 @@ const BASE = new URL(REDMINE_URL);
 // host, protocol or a path outside the Redmine base (absolute URLs, "\\host",
 // "../" escapes) is refused, so the API key is only ever sent to that Redmine.
 export function apiUrl(apiPath: string, params?: Params): URL {
-  if (apiPath.includes("\\")) throw new RedmineError(0, "路徑不可包含反斜線");
+  if (apiPath.includes("\\")) throw new RedmineError(0, "La ruta no puede contener barras invertidas");
   const url = new URL(apiPath.replace(/^\/+/, ""), BASE);
   if (url.origin !== BASE.origin || !url.pathname.startsWith(BASE.pathname)) {
-    throw new RedmineError(0, `只能連到設定的 Redmine（${BASE.origin}${BASE.pathname}），已拒絕：${apiPath}`);
+    throw new RedmineError(0, `Solo se puede conectar con el Redmine configurado (${BASE.origin}${BASE.pathname}). Rechazado: ${apiPath}`);
   }
   for (const [key, value] of Object.entries(params ?? {})) {
     if (value === undefined || value === null || value === "") continue;
@@ -94,7 +94,7 @@ export async function rawRequest(apiPath: string, opts: RequestOptions = {}): Pr
       signal: AbortSignal.timeout(60_000),
     });
   } catch (e) {
-    return { status: 0, body: null, error: `無法連線到 Redmine：${e instanceof Error ? e.message : e}` };
+    return { status: 0, body: null, error: `No se puede conectar con Redmine: ${e instanceof Error ? e.message : e}` };
   }
 
   // A redirect almost always means an SSO / login page sits in front of the API.
@@ -102,7 +102,7 @@ export async function rawRequest(apiPath: string, opts: RequestOptions = {}): Pr
     return {
       status: response.status,
       body: null,
-      error: `被導向 ${response.headers.get("location") ?? "?"}：Redmine API 可能被登入頁擋住，或網址設定錯誤`,
+      error: `Redirigido a ${response.headers.get("location") ?? "?"}: puede que una página de inicio de sesión bloquee la API de Redmine o que la URL configurada no sea correcta`,
     };
   }
 
@@ -125,14 +125,14 @@ export async function rawRequest(apiPath: string, opts: RequestOptions = {}): Pr
 
 function describeError(status: number, body: unknown): string {
   const errors = (body as { errors?: unknown })?.errors;
-  const detail = Array.isArray(errors) ? errors.join("；") : "";
+  const detail = Array.isArray(errors) ? errors.join("; ") : "";
   const hint: Record<number, string> = {
-    401: "API 金鑰無效，請到擴充功能設定重新貼上",
-    403: "你在 Redmine 沒有這個操作的權限，或這個專案沒啟用對應模組",
-    404: "找不到資源（編號錯誤、已刪除，或你沒有權限看到）",
-    422: "Redmine 拒絕了這些欄位值",
+    401: "La clave de API no es válida: vuelve a pegarla en la configuración de la extensión",
+    403: "No tienes permiso en Redmine para esta operación, o el proyecto no tiene activado el módulo correspondiente",
+    404: "No se encuentra (número incorrecto, borrado o sin permiso para verlo)",
+    422: "Redmine ha rechazado estos valores",
   };
-  return [`HTTP ${status}`, hint[status], detail].filter(Boolean).join("：");
+  return [`HTTP ${status}`, hint[status], detail].filter(Boolean).join(": ");
 }
 
 async function call<T>(apiPath: string, opts: RequestOptions): Promise<T> {

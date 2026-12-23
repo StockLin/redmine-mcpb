@@ -29,11 +29,11 @@ async function askUser(server: McpServer, gate: Gate): Promise<"accept" | "decli
       {
         method: "elicitation/create",
         params: {
-          message: `⚠️ ${gate.title}\n\n${gate.preview}\n\n確定要執行嗎？此操作可能無法復原。`,
+          message: `⚠️ ${gate.title}\n\n${gate.preview}\n\n¿Seguro que quieres hacerlo? Puede que no se pueda deshacer.`,
           requestedSchema: {
             type: "object",
             properties: {
-              confirm: { type: "boolean", title: "我確定要執行", default: false },
+              confirm: { type: "boolean", title: "Sí, quiero hacerlo", default: false },
             },
             required: ["confirm"],
           },
@@ -53,26 +53,26 @@ async function askUser(server: McpServer, gate: Gate): Promise<"accept" | "decli
 export async function guarded(server: McpServer, gate: Gate, run: () => Promise<string>): Promise<string> {
   const answer = await askUser(server, gate);
   if (answer === "accept") return run();
-  if (answer === "decline") return `✗ 使用者沒有同意，未執行：${gate.title}`;
+  if (answer === "decline") return `✗ El usuario no lo ha aprobado. No se ha hecho: ${gate.title}`;
 
   prune();
   const token = randomBytes(4).toString("hex");
   pending.set(token, { title: gate.title, run, expires: Date.now() + TOKEN_TTL });
   return [
-    `⏸ 尚未執行：${gate.title}`,
+    `⏸ Pendiente de confirmar: ${gate.title}`,
     "",
     gate.preview,
     "",
-    "這是需要使用者確認的操作。請先把上面的內容完整告訴使用者，並明確詢問是否執行。",
-    `只有在使用者於對話中明確同意後，才能呼叫 confirm_action，token 為 ${token}（5 分鐘內有效，只能用一次）。`,
-    "不可自行代替使用者確認；使用者拒絕或沒有回覆就不要呼叫。",
+    "Esta operación necesita la confirmación del usuario. Explícale todo lo anterior y pregúntale claramente si quiere hacerlo.",
+    `Solo cuando el usuario lo apruebe explícitamente en la conversación puedes llamar a confirm_action con el token ${token} (válido 5 minutos y un solo uso).`,
+    "No confirmes nunca en su lugar. Si lo rechaza o no responde, no lo llames.",
   ].join("\n");
 }
 
 export async function confirmAction(token: string): Promise<string> {
   prune();
   const p = pending.get(token.trim());
-  if (!p) return "✗ token 無效或已過期（5 分鐘），請重新發起操作";
+  if (!p) return "✗ El token no es válido o ha caducado (5 minutos). Vuelve a pedir la operación";
   pending.delete(token.trim());
   return p.run();
 }

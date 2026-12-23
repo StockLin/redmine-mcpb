@@ -11,29 +11,29 @@ import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 
 const db = {
   statuses: [
-    { id: 1, name: "新建" },
-    { id: 2, name: "進行中" },
-    { id: 5, name: "已結束", is_closed: true },
+    { id: 1, name: "Nuevo" },
+    { id: 2, name: "En curso" },
+    { id: 5, name: "Cerrado", is_closed: true },
   ],
   trackers: [
     { id: 1, name: "Bug" },
-    { id: 2, name: "功能" },
+    { id: 2, name: "Feature" },
   ],
   priorities: [
-    { id: 2, name: "一般" },
-    { id: 3, name: "高" },
+    { id: 2, name: "Normal" },
+    { id: 3, name: "Alta" },
   ],
   activities: [
-    { id: 8, name: "開發" },
-    { id: 9, name: "測試" },
+    { id: 8, name: "Desarrollo" },
+    { id: 9, name: "Pruebas" },
   ],
   projects: [
-    { id: 1, identifier: "web", name: "官網" },
+    { id: 1, identifier: "web", name: "Web" },
     { id: 2, identifier: "app", name: "App" },
   ],
   members: [
-    { user: { id: 7, name: "林小明" }, roles: [{ id: 3, name: "開發者" }] },
-    { user: { id: 8, name: "王 Amy" }, roles: [{ id: 3, name: "開發者" }] },
+    { user: { id: 7, name: "Ana López" }, roles: [{ id: 3, name: "Desarrollador" }] },
+    { user: { id: 8, name: "Amy Pérez" }, roles: [{ id: 3, name: "Desarrollador" }] },
   ],
   issues: new Map(),
   timeEntries: new Map(),
@@ -49,11 +49,11 @@ function makeIssue(fields) {
   const id = db.nextIssue++;
   const issue = {
     id,
-    project: { id: 1, name: "官網" },
+    project: { id: 1, name: "Web" },
     tracker: db.trackers[0],
     status: db.statuses[0],
     priority: db.priorities[0],
-    author: { id: 7, name: "林小明" },
+    author: { id: 7, name: "Ana López" },
     subject: "untitled",
     created_on: "2026-10-01T00:00:00Z",
     updated_on: "2026-10-01T00:00:00Z",
@@ -74,7 +74,7 @@ function applyIssue(issue, f) {
   if (f.assigned_to_id !== undefined) issue.assigned_to = f.assigned_to_id === "" ? undefined : user(f.assigned_to_id);
   if (f.due_date !== undefined) issue.due_date = f.due_date || undefined;
   if (f.done_ratio !== undefined) issue.done_ratio = f.done_ratio;
-  if (f.notes) issue.journals.push({ id: Date.now(), user: { id: 7, name: "林小明" }, notes: f.notes, created_on: "2026-10-15T10:00:00Z", details: [] });
+  if (f.notes) issue.journals.push({ id: Date.now(), user: { id: 7, name: "Ana López" }, notes: f.notes, created_on: "2026-10-15T10:00:00Z", details: [] });
 }
 
 const send = (res, status, body) => {
@@ -93,7 +93,7 @@ const fake = createServer(async (req, res) => {
 
   const m = (re) => p.match(re);
   let r;
-  if (p === "users/current.json") return send(res, 200, { user: { id: 7, login: "ming", firstname: "小明", lastname: "林", api_key: "secret" } });
+  if (p === "users/current.json") return send(res, 200, { user: { id: 7, login: "ming", firstname: "Ana", lastname: "López", api_key: "secret" } });
   if (p === "issue_statuses.json") return send(res, 200, { issue_statuses: db.statuses });
   if (p === "trackers.json") return send(res, 200, { trackers: db.trackers });
   if (p === "enumerations/issue_priorities.json") return send(res, 200, { issue_priorities: db.priorities });
@@ -126,8 +126,8 @@ const fake = createServer(async (req, res) => {
   }
   if (p === "time_entries.json" && req.method === "POST") {
     const t = data.time_entry;
-    if (!t.activity_id) return send(res, 422, { errors: ["活動 不可空白"] });
-    const entry = { id: db.nextTime++, project: { id: 1, name: "官網" }, issue: t.issue_id && { id: t.issue_id }, user: { id: 7, name: "林小明" }, activity: named(db.activities, t.activity_id), hours: t.hours, comments: t.comments, spent_on: t.spent_on };
+    if (!t.activity_id) return send(res, 422, { errors: ["Actividad no puede estar en blanco"] });
+    const entry = { id: db.nextTime++, project: { id: 1, name: "Web" }, issue: t.issue_id && { id: t.issue_id }, user: { id: 7, name: "Ana López" }, activity: named(db.activities, t.activity_id), hours: t.hours, comments: t.comments, spent_on: t.spent_on };
     db.timeEntries.set(entry.id, entry);
     return send(res, 201, { time_entry: entry });
   }
@@ -142,7 +142,7 @@ const fake = createServer(async (req, res) => {
     return send(res, 200, { time_entry: entry });
   }
   if (p === "versions/3.json" && req.method === "DELETE") return send(res, 204);
-  if (p === "projects/1/wiki/Meeting:2026.json") return send(res, 200, { wiki_page: { title: "Meeting:2026", text: "會議紀錄" } });
+  if (p === "projects/1/wiki/Meeting:2026.json") return send(res, 200, { wiki_page: { title: "Meeting:2026", text: "Acta de la reunión" } });
   if (p === "uploads.json" && req.method === "POST") {
     assert.equal(url.searchParams.get("filename"), "report.pdf");
     return send(res, 201, { upload: { token: "tok-1" } });
@@ -208,129 +208,129 @@ const plain = await connect();
 const yes = await connect({ elicitAnswer: "accept" });
 const no = await connect({ elicitAnswer: "decline" });
 
-await test("列出 15 個工具", async () => {
+await test("lista 15 herramientas", async () => {
   const { tools } = await plain.client.listTools();
   assert.equal(tools.length, 15);
   assert.ok(tools.find((t) => t.name === "delete_issue").annotations.destructiveHint);
 });
 
-await test("用名稱建立 issue", async () => {
-  const out = await plain.call("create_issue", { project: "官網", subject: "登入失敗", tracker: "bug", priority: "高", assignee: "Amy" });
-  assert.match(out, /已建立 #100｜\[Bug\] 新建｜高｜登入失敗｜王 Amy/);
+await test("crea un ticket con nombres", async () => {
+  const out = await plain.call("create_issue", { project: "Web", subject: "Falla el login", tracker: "bug", priority: "Alta", assignee: "Amy" });
+  assert.match(out, /Creado #100 \| \[Bug\] Nuevo \| Alta \| Falla el login \| Amy Pérez/);
 });
 
-await test("名稱找不到時回傳可選清單", async () => {
-  const out = await plain.call("update_issue", { issue_id: 100, status: "處理中" });
-  assert.match(out, /狀態「處理中」找不到。可選：新建（id 1）、進行中（id 2）/);
+await test("un nombre que no existe devuelve las opciones", async () => {
+  const out = await plain.call("update_issue", { issue_id: 100, status: "Pendiente" });
+  assert.match(out, /Estado "Pendiente" no existe\. Opciones: Nuevo \(id 1\), En curso \(id 2\)/);
 });
 
-await test("update_issue 回傳改前改後並加備註", async () => {
-  const out = await plain.call("update_issue", { issue_id: 100, status: "進行中", assignee: "me", notes: "開始處理" });
-  assert.match(out, /狀態：新建 → 進行中/);
-  assert.match(out, /指派：王 Amy → 林小明/);
-  assert.match(out, /已新增備註/);
+await test("update_issue devuelve antes y después y añade la nota", async () => {
+  const out = await plain.call("update_issue", { issue_id: 100, status: "En curso", assignee: "me", notes: "Empiezo con ello" });
+  assert.match(out, /Estado: Nuevo → En curso/);
+  assert.match(out, /Asignado a: Amy Pérez → Ana López/);
+  assert.match(out, /Nota añadida/);
 });
 
 await test("list_issues assignee=me", async () => {
   const out = await plain.call("list_issues", { assignee: "me" });
-  assert.match(out, /共 1 筆/);
-  assert.match(out, /#100｜\[Bug\] 進行中/);
+  assert.match(out, /Total: 1 tickets/);
+  assert.match(out, /#100 \| \[Bug\] En curso/);
 });
 
-await test("回傳內容用資料標籤包起來", async () => {
-  assert.match(await plain.call("get_issue", { issue_id: 100 }), /<redmine-data-[0-9a-f]+>[\s\S]*開始處理/);
+await test("el contenido va dentro de la etiqueta de datos", async () => {
+  assert.match(await plain.call("get_issue", { issue_id: 100 }), /<redmine-data-[0-9a-f]+>[\s\S]*Empiezo con ello/);
 });
 
-await test("log_time 缺活動時列出可選活動", async () => {
-  assert.match(await plain.call("log_time", { issue_id: 100, hours: 2 }), /可能需要指定活動，可選：開發、測試/);
-  assert.match(await plain.call("log_time", { issue_id: 100, hours: 2, activity: "開發" }), /已記 2h 到 #100/);
+await test("log_time sin actividad lista las actividades", async () => {
+  assert.match(await plain.call("log_time", { issue_id: 100, hours: 2 }), /Puede que haga falta indicar la actividad\. Opciones: Desarrollo, Pruebas/);
+  assert.match(await plain.call("log_time", { issue_id: 100, hours: 2, activity: "Desarrollo" }), /Imputadas 2h a #100/);
 });
 
-await test("不支援 elicitation：刪除先暫停、拿 token 才執行", async () => {
-  const issue = makeIssue({ subject: "要刪的" });
+await test("sin elicitation: borrar se detiene y solo se hace con el token", async () => {
+  const issue = makeIssue({ subject: "Para borrar" });
   const paused = await plain.call("delete_issue", { issue_id: issue.id });
-  assert.match(paused, /尚未執行：刪除 issue/);
-  assert.ok(db.issues.has(issue.id), "確認前不能刪");
-  const token = paused.match(/token 為 ([0-9a-f]+)/)[1];
-  assert.match(await plain.call("confirm_action", { token }), /已刪除 issue/);
+  assert.match(paused, /Pendiente de confirmar: Borrar el ticket/);
+  assert.ok(db.issues.has(issue.id), "no se puede borrar antes de confirmar");
+  const token = paused.match(/con el token ([0-9a-f]+)/)[1];
+  assert.match(await plain.call("confirm_action", { token }), /Borrado el ticket/);
   assert.ok(!db.issues.has(issue.id));
-  assert.match(await plain.call("confirm_action", { token }), /token 無效或已過期/, "token 只能用一次");
+  assert.match(await plain.call("confirm_action", { token }), /El token no es válido o ha caducado/, "el token es de un solo uso");
 });
 
-await test("支援 elicitation：使用者同意才刪", async () => {
-  const issue = makeIssue({ subject: "同意刪除" });
-  assert.match(await yes.call("delete_issue", { issue_id: issue.id }), /已刪除 issue/);
-  assert.match(yes.prompts.at(-1), /刪除 issue #\d+/);
+await test("con elicitation: solo se borra si el usuario lo aprueba", async () => {
+  const issue = makeIssue({ subject: "Aprobado" });
+  assert.match(await yes.call("delete_issue", { issue_id: issue.id }), /Borrado el ticket/);
+  assert.match(yes.prompts.at(-1), /Borrar el ticket #\d+/);
   assert.ok(!db.issues.has(issue.id));
 });
 
-await test("支援 elicitation：使用者拒絕就不刪，也不給 token", async () => {
-  const issue = makeIssue({ subject: "拒絕刪除" });
+await test("con elicitation: si el usuario lo rechaza no se borra ni se da token", async () => {
+  const issue = makeIssue({ subject: "Rechazado" });
   const out = await no.call("delete_issue", { issue_id: issue.id });
-  assert.match(out, /使用者沒有同意/);
+  assert.match(out, /El usuario no lo ha aprobado/);
   assert.doesNotMatch(out, /token/);
   assert.ok(db.issues.has(issue.id));
 });
 
-await test("搬移專案需要確認，一般修改不需要", async () => {
-  const issue = makeIssue({ subject: "要搬的" });
-  assert.match(await plain.call("update_issue", { issue_id: issue.id, project: "App" }), /尚未執行：#\d+ 搬到專案「App」/);
+await test("mover de proyecto pide confirmación, un cambio normal no", async () => {
+  const issue = makeIssue({ subject: "Para mover" });
+  assert.match(await plain.call("update_issue", { issue_id: issue.id, project: "App" }), /Pendiente de confirmar: #\d+: mover al proyecto "App"/);
   assert.equal(db.issues.get(issue.id).project.id, 1);
-  assert.match(await yes.call("update_issue", { issue_id: issue.id, project: "App" }), /專案：官網 → App/);
+  assert.match(await yes.call("update_issue", { issue_id: issue.id, project: "App" }), /Proyecto: Web → App/);
 });
 
-await test("批次修改：4 張直接執行、5 張要確認", async () => {
+await test("cambio en bloque: 4 tickets se hace, 5 pide confirmación", async () => {
   const four = [1, 2, 3, 4].map(() => makeIssue({}).id);
-  assert.match(await plain.call("bulk_update_issues", { issue_ids: four, status: "已結束" }), /成功 4 張/);
+  assert.match(await plain.call("bulk_update_issues", { issue_ids: four, status: "Cerrado" }), /Cambiados 4 tickets/);
   const five = [1, 2, 3, 4, 5].map(() => makeIssue({}).id);
-  assert.match(await plain.call("bulk_update_issues", { issue_ids: five, status: "已結束" }), /尚未執行：批次修改 5 張/);
+  assert.match(await plain.call("bulk_update_issues", { issue_ids: five, status: "Cerrado" }), /Pendiente de confirmar: Cambiar 5 tickets a la vez/);
   assert.ok(five.every((id) => db.issues.get(id).status.id === 1));
 });
 
-await test("redmine_request：DELETE 要確認，GET 不用", async () => {
-  assert.match(await plain.call("redmine_request", { path: "/versions/3.json", method: "DELETE" }), /尚未執行：刪除：DELETE/);
+await test("redmine_request: DELETE pide confirmación, GET no", async () => {
+  assert.match(await plain.call("redmine_request", { path: "/versions/3.json", method: "DELETE" }), /Pendiente de confirmar: Borrar: DELETE/);
   assert.ok(!db.requests.includes("DELETE versions/3.json"));
   assert.match(await plain.call("redmine_request", { path: "/projects.json" }), /status: 200/);
 });
 
-await test("刪除工時要確認", async () => {
+await test("borrar una imputación pide confirmación", async () => {
   const id = [...db.timeEntries.keys()][0];
-  assert.match(await plain.call("delete_time_entry", { time_entry_id: id }), /尚未執行：刪除工時/);
+  assert.match(await plain.call("delete_time_entry", { time_entry_id: id }), /Pendiente de confirmar: Borrar la imputación/);
   assert.ok(db.timeEntries.has(id));
 });
 
-await test("沒設定資料夾時附件功能回報原因", async () => {
-  assert.match(await plain.call("download_attachment", { attachment_id: 1, save_path: "/tmp/x" }), /附件功能未啟用/);
+await test("sin carpetas configuradas, los adjuntos explican por qué no funcionan", async () => {
+  assert.match(await plain.call("download_attachment", { attachment_id: 1, save_path: "/tmp/x" }), /Los adjuntos están desactivados/);
 });
 
-await test("不會把 API 金鑰傳回給 Claude", async () => {
+await test("no devuelve la clave de API a Claude", async () => {
   assert.doesNotMatch(await plain.call("list_issues", { assignee: "me" }), /secret/);
 });
 
 // --- Security --------------------------------------------------------------
 
 const req = (args) => plain.call("redmine_request", args);
-const PAUSED = /尚未執行/;
+const PAUSED = /Pendiente de confirmar/;
 
-await test("安全：不會連到其他主機、不會送出 API 金鑰", async () => {
+await test("seguridad: no se conecta con otros hosts ni envía la clave de API", async () => {
   for (const path of [`http://${EVIL}/x.json`, `https://${EVIL}/x.json`, `\\\\${EVIL}/x.json`, `//${EVIL}/x.json`, `http:${EVIL}/x.json`, "../../x.json"]) {
     const out = await req({ path });
-    assert.doesNotMatch(out, /status: 200/, `${path} 不應成功`);
+    assert.doesNotMatch(out, /status: 200/, `${path} no debería funcionar`);
   }
-  assert.match(await req({ path: `http://${EVIL}/x.json` }), /只能連到設定的 Redmine/);
-  assert.deepEqual(stolen, [], "攻擊者主機收到了請求");
+  assert.match(await req({ path: `http://${EVIL}/x.json` }), /Solo se puede conectar con el Redmine configurado/);
+  assert.deepEqual(stolen, [], "el host atacante ha recibido peticiones");
 });
 
-await test("安全：正常操作不受影響", async () => {
-  assert.match(await req({ path: "/projects/1/wiki/Meeting:2026.json" }), /會議紀錄/, "wiki 頁名含冒號");
-  assert.match(await req({ path: "/uploads.json", method: "POST", params: { filename: "report.pdf" } }), /tok-1/, "上傳帶 query 參數");
-  assert.match(await req({ path: "/issues.json", params: { assigned_to_id: "me", status_id: "open" } }), /status: 200/, "GET 帶篩選");
-  assert.match(await req({ path: `${REDMINE_URL}/projects.json` }), /status: 200/, "完整網址指向同一台 Redmine");
-  assert.match(await req({ path: "/issues/100.json", method: "PUT", data: { issue: { notes: "一般備註" } } }), /status: 204/, "一般修改不需確認");
+await test("seguridad: el uso normal sigue funcionando", async () => {
+  assert.match(await req({ path: "/projects/1/wiki/Meeting:2026.json" }), /Acta de la reunión/, "página de wiki con dos puntos");
+  assert.match(await req({ path: "/uploads.json", method: "POST", params: { filename: "report.pdf" } }), /tok-1/, "subida con parámetros en la URL");
+  assert.match(await req({ path: "/issues.json", params: { assigned_to_id: "me", status_id: "open" } }), /status: 200/, "GET con filtros");
+  assert.match(await req({ path: `${REDMINE_URL}/projects.json` }), /status: 200/, "URL completa del mismo Redmine");
+  assert.match(await req({ path: "/issues/100.json", method: "PUT", data: { issue: { notes: "Nota normal" } } }), /status: 204/, "un cambio normal no pide confirmación");
 });
 
-await test("安全：路徑與參數技巧仍需要確認", async () => {
-  const issue = makeIssue({ subject: "不能被偷偷搬走" });
+await test("seguridad: los trucos de ruta y parámetros siguen pidiendo confirmación", async () => {
+  const issue = makeIssue({ subject: "No se puede mover a escondidas" });
   const cases = [
     { path: "./memberships/5.json", method: "PUT", data: { membership: { role_ids: [3] } } },
     { path: "%2e/memberships/5.json", method: "PUT", data: { membership: { role_ids: [3] } } },
@@ -341,15 +341,42 @@ await test("安全：路徑與參數技巧仍需要確認", async () => {
     { path: `/issues/${issue.id}.json`, method: "PUT", params: { "issue[tracker_id]": 2 } },
     { path: `./issues/${issue.id}.json`, method: "PUT", data: { issue: { project_id: 2 } } },
   ];
-  for (const c of cases) assert.match(await req(c), PAUSED, `${c.method} ${c.path} 應該要確認`);
+  for (const c of cases) assert.match(await req(c), PAUSED, `${c.method} ${c.path} debería pedir confirmación`);
   assert.equal(db.issues.get(issue.id).project.id, 1);
   assert.equal(db.issues.get(issue.id).tracker.id, 1);
 });
 
-await test("安全：回傳內容移除 api_key", async () => {
+await test("seguridad: las respuestas no incluyen api_key", async () => {
   const out = await req({ path: "/my/account.json" }) + (await req({ path: "/users/current.json" }));
   assert.doesNotMatch(out, /secret|api_key/);
   assert.match(out, /login: ming/);
+});
+
+// --- Language --------------------------------------------------------------
+
+// No Chinese characters or full-width punctuation in anything the server says.
+const CJK = /[\u3000-\u303f\u3400-\u9fff\uf900-\ufaff\uff00-\uffef]/;
+
+await test("idioma: herramientas, descripciones e instrucciones sin caracteres chinos", async () => {
+  const { tools } = await plain.client.listTools();
+  assert.doesNotMatch(JSON.stringify(tools), CJK);
+  assert.doesNotMatch(plain.client.getInstructions() ?? "", CJK);
+});
+
+await test("idioma: respuestas y errores sin caracteres chinos", async () => {
+  const outs = [
+    await plain.call("get_issue", { issue_id: 100 }),
+    await plain.call("list_issues", { status: "all" }),
+    await plain.call("list_projects"),
+    await plain.call("get_project_options", { project: "web" }),
+    await plain.call("list_time_entries"),
+    await plain.call("update_issue", { issue_id: 100, status: "No existe" }),
+    await plain.call("update_issue", { issue_id: 999999, notes: "x" }),
+    await plain.call("delete_issue", { issue_id: 100 }),
+    await plain.call("upload_attachment", { issue_id: 100, file_path: "/tmp/x" }),
+    await req({ path: "http://otro-host.example/x.json" }),
+  ];
+  for (const out of outs) assert.doesNotMatch(out, CJK, out.slice(0, 200));
 });
 
 for (const c of [plain, yes, no]) await c.client.close();

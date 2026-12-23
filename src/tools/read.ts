@@ -11,20 +11,21 @@ export function registerReadTools(server: McpServer) {
   server.registerTool(
     "list_issues",
     {
-      title: "查詢 issue 列表",
+      title: "Listar tickets",
       description:
-        "依條件列出 issue，每筆一行：編號｜[追蹤標籤] 狀態｜優先權｜標題｜指派｜到期｜專案。" +
-        "assignee / author 可填「me」代表目前使用者；用名字指定人時需同時提供 project。",
+        "Lista tickets según filtros, uno por línea: número | [tipo] estado | prioridad | asunto | asignado | vencimiento | proyecto. " +
+        "En assignee / author, \"me\" es el usuario actual; para indicar a otra persona por su nombre hay que pasar también project. " +
+        "Para filtrar por campos personalizados o por fecha de creación usa redmine_request con GET /issues.json.",
       inputSchema: {
-        project: ref.optional().describe("專案名稱、識別碼或 id"),
-        assignee: ref.optional().describe("指派對象：me、成員名字或 id"),
-        author: ref.optional().describe("建立者：me、成員名字或 id"),
-        status: ref.default("open").describe("open（未結束，預設）、closed、all，或狀態名稱/id"),
-        tracker: ref.optional().describe("追蹤標籤名稱或 id"),
-        keyword: z.string().optional().describe("標題包含的文字"),
-        due_before: date.optional().describe("到期日在這天（含）之前"),
-        updated_since: date.optional().describe("這天（含）之後有更新"),
-        sort: z.string().default("updated_on:desc").describe("排序，例如 updated_on:desc、due_date、priority:desc"),
+        project: ref.optional().describe("Nombre, identificador o id del proyecto"),
+        assignee: ref.optional().describe("Asignado a: me, nombre de un miembro o id"),
+        author: ref.optional().describe("Autor: me, nombre de un miembro o id"),
+        status: ref.default("open").describe("open (abiertos, por defecto), closed, all, o nombre/id de un estado"),
+        tracker: ref.optional().describe("Nombre o id del tipo de ticket"),
+        keyword: z.string().optional().describe("Texto que contiene el asunto"),
+        due_before: date.optional().describe("Vencimiento en esta fecha o antes"),
+        updated_since: date.optional().describe("Actualizados en esta fecha o después"),
+        sort: z.string().default("updated_on:desc").describe("Orden, por ejemplo updated_on:desc, due_date, priority:desc"),
         limit: z.number().int().min(1).max(100).default(25),
         offset: z.number().int().min(0).default(0),
       },
@@ -47,21 +48,21 @@ export function registerReadTools(server: McpServer) {
         offset: a.offset,
       };
       const res = await get<{ issues: Issue[]; total_count: number }>("issues.json", params);
-      if (!res.issues.length) return "沒有符合條件的 issue";
-      const range = `顯示第 ${a.offset + 1}–${a.offset + res.issues.length} 筆`;
-      const more = a.offset + res.issues.length < res.total_count ? `，還有更多可用 offset=${a.offset + res.issues.length} 繼續` : "";
-      return fenced(`共 ${res.total_count} 筆，${range}${more}\n${res.issues.map(issueLine).join("\n")}`);
+      if (!res.issues.length) return "No hay tickets que cumplan estos filtros";
+      const range = `mostrando del ${a.offset + 1} al ${a.offset + res.issues.length}`;
+      const more = a.offset + res.issues.length < res.total_count ? `; hay más, sigue con offset=${a.offset + res.issues.length}` : "";
+      return fenced(`Total: ${res.total_count} tickets, ${range}${more}\n${res.issues.map(issueLine).join("\n")}`);
     }),
   );
 
   server.registerTool(
     "get_issue",
     {
-      title: "查看 issue 詳細內容",
-      description: "取得單一 issue 的完整資訊：欄位、描述、自訂欄位、子任務、關聯、附件（含附件 id）、追蹤者與歷程備註。",
+      title: "Ver un ticket",
+      description: "Devuelve un ticket completo: campos, descripción, campos personalizados, subtareas, relaciones, adjuntos (con su id), seguidores e historial de notas.",
       inputSchema: {
         issue_id: z.number().int(),
-        include_history: z.boolean().default(true).describe("是否包含歷程與備註"),
+        include_history: z.boolean().default(true).describe("Incluir el historial y las notas"),
       },
       annotations: READ,
     },
@@ -75,19 +76,19 @@ export function registerReadTools(server: McpServer) {
   server.registerTool(
     "list_projects",
     {
-      title: "列出專案",
-      description: "列出你有權限的專案：識別碼｜名稱｜上層專案｜id。",
-      inputSchema: { keyword: z.string().optional().describe("名稱或識別碼包含的文字") },
+      title: "Listar proyectos",
+      description: "Lista los proyectos a los que tienes acceso: identificador | nombre | proyecto padre | id.",
+      inputSchema: { keyword: z.string().optional().describe("Texto que contiene el nombre o el identificador") },
       annotations: READ,
     },
     handle(async ({ keyword }) => {
       const all = await lookup.projects();
       const k = keyword?.trim().toLowerCase();
       const list = k ? all.filter((p) => p.name.toLowerCase().includes(k) || p.identifier.toLowerCase().includes(k)) : all;
-      if (!list.length) return "沒有符合的專案";
+      if (!list.length) return "No hay proyectos que coincidan";
       return fenced(
-        `共 ${list.length} 個專案\n` +
-          list.map((p) => [p.identifier, p.name, p.parent ? `上層：${p.parent.name}` : "", `id ${p.id}`].filter(Boolean).join("｜")).join("\n"),
+        `${list.length} proyectos\n` +
+          list.map((p) => [p.identifier, p.name, p.parent ? `padre: ${p.parent.name}` : "", `id ${p.id}`].filter(Boolean).join(" | ")).join("\n"),
       );
     }),
   );
@@ -95,11 +96,11 @@ export function registerReadTools(server: McpServer) {
   server.registerTool(
     "get_project_options",
     {
-      title: "查看專案的可選值",
+      title: "Ver las opciones de un proyecto",
       description:
-        "列出專案可用的追蹤標籤、狀態、優先權、成員（可指派對象）、版本、分類、自訂欄位與工時活動。" +
-        "建立或修改 issue 前不確定有哪些選項時先查這裡。",
-      inputSchema: { project: ref.describe("專案名稱、識別碼或 id") },
+        "Lista los tipos, estados, prioridades, miembros (a quién se puede asignar), versiones, categorías, campos personalizados y actividades de un proyecto. " +
+        "Consúltalo antes de crear o cambiar un ticket si no sabes qué valores admite.",
+      inputSchema: { project: ref.describe("Nombre, identificador o id del proyecto") },
       annotations: READ,
     },
     handle(async ({ project }) => {
@@ -113,18 +114,18 @@ export function registerReadTools(server: McpServer) {
         soft(lookup.versions(p.id)),
       ]);
       const names = (list?: { id: number; name: string }[] | null) =>
-        list === null ? "（無法取得，可能沒有權限）" : list?.length ? list.map((x) => `${x.name}（${x.id}）`).join("、") : "（無）";
+        list === null ? "(no disponible; puede que no tengas permiso)" : list?.length ? list.map((x) => `${x.name} (${x.id})`).join(", ") : "(ninguno)";
       const lines = [
-        `專案：${detail.name}（識別碼 ${detail.identifier}，id ${detail.id}）`,
-        `追蹤標籤：${names(detail.trackers)}`,
-        `狀態（實際能改成哪些依工作流程而定）：${names(statuses)}`,
-        `優先權：${names(priorities)}`,
-        `成員：${members === null ? names(null) : members.map((m) => `${m.name}（${m.id}，${m.roles.join("/")}）`).join("、") || "（無）"}`,
-        `版本：${versions === null ? names(null) : versions.filter((v) => v.status !== "closed").map((v) => `${v.name}（${v.id}${v.due_date ? `，${v.due_date}` : ""}）`).join("、") || "（無）"}`,
-        `分類：${names(detail.issue_categories)}`,
-        `工時活動：${names(await lookup.activities(p.id))}`,
-        `自訂欄位：${detail.issue_custom_fields === undefined ? "（這個 Redmine 版本不提供，可直接用自訂欄位 id）" : names(detail.issue_custom_fields)}`,
-        `啟用模組：${detail.enabled_modules?.map((m) => m.name).join("、") ?? "（未知）"}`,
+        `Proyecto: ${detail.name} (identificador ${detail.identifier}, id ${detail.id})`,
+        `Tipos: ${names(detail.trackers)}`,
+        `Estados (a cuáles se puede pasar depende del flujo de trabajo): ${names(statuses)}`,
+        `Prioridades: ${names(priorities)}`,
+        `Miembros: ${members === null ? names(null) : members.map((m) => `${m.name} (${m.id}, ${m.roles.join("/")})`).join(", ") || "(ninguno)"}`,
+        `Versiones: ${versions === null ? names(null) : versions.filter((v) => v.status !== "closed").map((v) => `${v.name} (${v.id}${v.due_date ? `, ${v.due_date}` : ""})`).join(", ") || "(ninguna)"}`,
+        `Categorías: ${names(detail.issue_categories)}`,
+        `Actividades de imputación: ${names(await lookup.activities(p.id))}`,
+        `Campos personalizados: ${detail.issue_custom_fields === undefined ? "(esta versión de Redmine no los da; usa directamente el id del campo)" : names(detail.issue_custom_fields)}`,
+        `Módulos activos: ${detail.enabled_modules?.map((m) => m.name).join(", ") ?? "(desconocido)"}`,
       ];
       return fenced(lines.join("\n"));
     }),
@@ -133,10 +134,10 @@ export function registerReadTools(server: McpServer) {
   server.registerTool(
     "list_time_entries",
     {
-      title: "查詢工時",
-      description: "列出工時紀錄並加總時數：日期｜時數｜人｜活動｜issue 或專案｜說明｜工時 id。user 可填「me」。",
+      title: "Listar imputaciones de tiempo",
+      description: "Lista imputaciones de tiempo y suma las horas: fecha | horas | persona | actividad | ticket o proyecto | comentario | id. En user, \"me\" es el usuario actual.",
       inputSchema: {
-        user: ref.optional().describe("me、成員名字或 id"),
+        user: ref.optional().describe("me, nombre de un miembro o id"),
         project: ref.optional(),
         issue_id: z.number().int().optional(),
         from: date.optional(),
@@ -155,9 +156,9 @@ export function registerReadTools(server: McpServer) {
         to: a.to,
       };
       const entries = await getAll<TimeEntry>("time_entries.json", "time_entries", params, a.limit);
-      if (!entries.length) return "沒有符合條件的工時紀錄";
+      if (!entries.length) return "No hay imputaciones que cumplan estos filtros";
       const total = entries.reduce((sum, t) => sum + t.hours, 0);
-      return fenced(`${entries.length} 筆，合計 ${Math.round(total * 100) / 100} 小時\n${entries.map(timeEntryLine).join("\n")}`);
+      return fenced(`${entries.length} imputaciones, ${Math.round(total * 100) / 100} horas en total\n${entries.map(timeEntryLine).join("\n")}`);
     }),
   );
 }

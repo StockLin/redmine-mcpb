@@ -1,4 +1,4 @@
-// Turns the names people use ("進行中", "Amy", "Web 專案") into Redmine ids.
+// Turns the names people use ("En curso", "Amy", "Proyecto web") into Redmine ids.
 // Nothing here is hard-coded: every list is fetched from the user's own Redmine,
 // so it works with whatever statuses, trackers and custom fields a team set up.
 import { get, getAll } from "./redmine.js";
@@ -43,9 +43,9 @@ export function pick<T extends Named>(label: string, input: string | number, opt
   if (partial.length === 1) return partial[0];
 
   const candidates = (exact.length ? exact : partial.length ? partial : options).slice(0, 30);
-  const list = candidates.map((o) => `${o.name}（id ${o.id}）`).join("、");
-  const reason = exact.length + partial.length > 1 ? "符合多個" : "找不到";
-  throw new LookupError(`${label}「${text}」${reason}。可選：${list || "（沒有可選項目）"}`);
+  const list = candidates.map((o) => `${o.name} (id ${o.id})`).join(", ");
+  const reason = exact.length + partial.length > 1 ? "coincide con varias opciones" : "no existe";
+  throw new LookupError(`${label} "${text}" ${reason}. Opciones: ${list || "(no hay opciones)"}`);
 }
 
 // Same as pick, but a bare numeric id is accepted even when it is not in the list
@@ -64,7 +64,7 @@ export const currentUser = () =>
     const { user } = await get<{ user: { id: number; firstname: string; lastname: string; login: string } }>(
       "users/current.json",
     );
-    return { id: user.id, name: `${user.lastname}${user.firstname}`.trim() || user.login, login: user.login };
+    return { id: user.id, name: `${user.firstname} ${user.lastname}`.trim() || user.login, login: user.login };
   });
 
 export const statuses = () =>
@@ -141,10 +141,10 @@ export async function activities(projectId?: number): Promise<Named[]> {
 // --- Resolvers -------------------------------------------------------------
 
 export async function resolveProject(input: string | number): Promise<Project> {
-  return pick("專案", input, await projects(), ["identifier"]);
+  return pick("Proyecto", input, await projects(), ["identifier"]);
 }
 
-const ME = new Set(["me", "我", "自己", "myself"]);
+const ME = new Set(["me", "myself", "yo", "mí", "mi"]);
 
 export function isMe(input: string | number | undefined): boolean {
   return input !== undefined && ME.has(norm(String(input)));
@@ -154,25 +154,25 @@ export function isMe(input: string | number | undefined): boolean {
 export async function resolveUser(input: string | number, projectId?: number): Promise<number> {
   if (isMe(input)) return (await currentUser()).id;
   if (/^\d+$/.test(String(input).trim())) return Number(input);
-  if (!projectId) throw new LookupError(`要用名字指定「${input}」需要先知道專案，請一併提供專案，或直接給使用者 id`);
-  return pick("成員", input, await members(projectId)).id;
+  if (!projectId) throw new LookupError(`Para buscar "${input}" por nombre hace falta el proyecto: indica también el proyecto o usa el id del usuario`);
+  return pick("Miembro", input, await members(projectId)).id;
 }
 
-export const resolveStatus = async (input: string | number) => pickId("狀態", input, await statuses());
+export const resolveStatus = async (input: string | number) => pickId("Estado", input, await statuses());
 export const resolveTracker = async (input: string | number, projectId?: number) =>
-  pickId("追蹤標籤", input, projectId ? ((await projectDetail(projectId)).trackers ?? (await trackers())) : await trackers());
-export const resolvePriority = async (input: string | number) => pickId("優先權", input, await priorities());
+  pickId("Tipo", input, projectId ? ((await projectDetail(projectId)).trackers ?? (await trackers())) : await trackers());
+export const resolvePriority = async (input: string | number) => pickId("Prioridad", input, await priorities());
 export const resolveCategory = async (input: string | number, projectId: number) =>
-  pickId("分類", input, (await projectDetail(projectId)).issue_categories ?? []);
+  pickId("Categoría", input, (await projectDetail(projectId)).issue_categories ?? []);
 export const resolveVersion = async (input: string | number, projectId: number) =>
-  pickId("版本", input, await versions(projectId));
+  pickId("Versión", input, await versions(projectId));
 export const resolveActivity = async (input: string | number, projectId?: number) =>
-  pickId("工時活動", input, await activities(projectId));
+  pickId("Actividad", input, await activities(projectId));
 
 export async function resolveCustomFields(
   fields: { field: string | number; value: unknown }[],
   projectId: number,
 ): Promise<{ id: number; value: unknown }[]> {
   const known = (await projectDetail(projectId)).issue_custom_fields ?? [];
-  return fields.map(({ field, value }) => ({ id: pickId("自訂欄位", field, known), value }));
+  return fields.map(({ field, value }) => ({ id: pickId("Campo personalizado", field, known), value }));
 }
